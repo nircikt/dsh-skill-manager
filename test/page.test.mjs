@@ -125,7 +125,7 @@ test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边
 test('配色为绿/紫/橙三色，背景近纯白', () => {
   // 绿=启用，紫=隔离与主色，橙=禁用
   assert.ok(PAGE_HTML.includes('--neu-mint:#2f9e76'), '启用中应为绿色')
-  assert.ok(PAGE_HTML.includes('--neu-danger:#ca6924'), '禁用应为琥珀橙 #ca6924')
+  assert.ok(PAGE_HTML.includes('--neu-danger:#ff9f43'), '禁用应为艳丽浅橙 #ff9f43')
   assert.ok(PAGE_HTML.includes('--neu-primary:#6d5dfc'), '主色应为紫色')
   assert.ok(PAGE_HTML.includes('--neu-violet:#6d5dfc'), '隔离区应为紫色')
   const rootBlock = PAGE_HTML.slice(PAGE_HTML.indexOf(':root{'), PAGE_HTML.indexOf('--raised:'))
