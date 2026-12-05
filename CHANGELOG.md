@@ -1,5 +1,46 @@
 # Changelog
 
+## 0.1.2 — 2026-12-05
+
+**新增右侧 Sidebar 集成**：会话面板里多一个「技能管理」tab，不再是只能开浏览器的独立页面。
+
+### 实现方式
+
+走与 `dsh-context` 完全相同的两阶段公开路径（不是私有 hack）：
+
+1. `ctx.sidebarRightTabs.register({ id, kind, title, guide })` —— 注册 tab 类型
+2. `ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register({ name, key: id }, Body))` —— 注册正文
+3. `ctx.slots.inject('sidebar.right.pane.tab.title', ...)` —— 注册标题
+
+`package.json` 增加 `dsh.client`（`platform: web` + inject `ui-slots`/`ui-sidebar-right`），
+client 入口为 `lib/client.js`（宿主按此固定路径发现）。
+
+### 为什么正文用 iframe 而不是重写组件
+
+- 面板已有完整交互（筛选 / 启用 / 禁用 / 恢复），重写等于双份维护；
+- iframe 只需要一个 DOM 节点，不碰 dockkit / primitives / 会话 store 的内部结构，
+  宿主升级时最不容易坏；
+- client bundle 出错最容易连带整个 GUI，所以把能用上的依赖全省了（只 require `react`）。
+
+### 安全设计
+
+- 全链路 `try/catch`：缺 `sidebarRightTabs`、缺 `slots`、空 ctx 都安全退出，只是 tab 不出现；
+- 注册中途失败会撤销已成功的部分，不留半挂状态；
+- 不注册任何全局快捷键、不注入样式、不改动其它 tab。
+
+### 测试
+
+新增 `test/client.test.mjs`：用 `node:vm` + mock `window.__ModuleLoader__` / `ctx`，
+离线验证（**不发网络、不起服务**）——bundle 能被 load、导出 `name/inject/apply`、
+注册 1 个 tab（含 guide 入口）与 2 个 slot、正文渲染出指向 49310 的 iframe、
+标题返回「技能管理」、以及两类异常路径不抛错。**全绿**。
+
+### 回滚
+
+如果 GUI 因为这个 tab 出问题（理论上不会，但先写清楚）：删掉 profile `package.json`
+里 `dsh.skill-manager` 无关 —— 正确做法是移除 `dsh-skill-manager` 的 `dsh.client` 字段，
+或直接从 `dsh.profile.bundles` 移除该包，重启即恢复原样。
+
 ## 0.1.1 — 2026-12-05
 
 **从「只读面板」升级为「可管理」**，并修掉两个会把技能目录搞坏的 bug。
