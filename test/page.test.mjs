@@ -105,9 +105,9 @@ test('不再有「需重启」：架构已解绑，所有操作即时生效', ()
 
 test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边）', () => {
   // 基底与暗影/高光
-  assert.ok(PAGE_HTML.includes('#e0e5ec'), '缺基底色 #e0e5ec')
-  assert.ok(PAGE_HTML.includes('#b8bcc2'), '缺暗影色 #b8bcc2')
-  assert.ok(PAGE_HTML.includes('#6d5dfc'), '缺主色 #6d5dfc')
+  assert.ok(PAGE_HTML.includes('--neu-bg:#fdfdfd'), '基底应为近纯白 #fdfdfd')
+  assert.ok(PAGE_HTML.includes('--neu-dark:#dde2e9'), '暗影色已调浅')
+  assert.ok(PAGE_HTML.includes('--neu-primary:#d9691c'), '主色应为橙色')
   // 凸起与凹陷两套阴影必须在场
   assert.ok(PAGE_HTML.includes('--raised:'), '缺凸起阴影变量')
   assert.ok(PAGE_HTML.includes('--recessed:'), '缺凹陷阴影变量')
@@ -120,6 +120,18 @@ test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边
   assert.ok(PAGE_HTML.includes('Inter'), '使用 Inter 字体栈')
   // 不应有实色描边（新拟态禁止 border）
   assert.ok(!/border:\s*1px solid #/.test(PAGE_HTML), '不应出现实色描边')
+})
+
+test('配色为橙色系深浅搭配，背景近纯白', () => {
+  // 状态色必须是橙色家族（#c8xx / #d9xx / #e0xx / #e8xx），不再是旧的绿 #2f9e76 / 红 #ff6b6b
+  assert.ok(PAGE_HTML.includes('--neu-mint:#c85d13'), '启用中应为深橙')
+  assert.ok(PAGE_HTML.includes('--neu-danger:#e89552'), '禁用应为浅橙')
+  assert.ok(PAGE_HTML.includes('--neu-primary:#d9691c'), '主色应为橙色')
+  assert.ok(PAGE_HTML.includes('--neu-violet:#e08a3c'), '隔离应为中橙')
+  // 注释里可能还提到旧色值；只看 :root 配色块
+  const rootBlock = PAGE_HTML.slice(PAGE_HTML.indexOf(':root{'), PAGE_HTML.indexOf('--raised:'))
+  assert.ok(!rootBlock.includes('#2f9e76') && !rootBlock.includes('#ff6b6b'), '不应残留旧绿/红色')
+  assert.ok(PAGE_HTML.includes('--neu-bg:#fdfdfd'), '背景应接近纯白')
 })
 
 test('data-dense：行距紧凑（一屏更多行）', () => {
