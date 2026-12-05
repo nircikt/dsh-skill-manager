@@ -107,7 +107,7 @@ test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边
   // 基底与暗影/高光
   assert.ok(PAGE_HTML.includes('--neu-bg:#fdfdfd'), '基底应为近纯白 #fdfdfd')
   assert.ok(PAGE_HTML.includes('--neu-dark:#dde2e9'), '暗影色已调浅')
-  assert.ok(PAGE_HTML.includes('--neu-primary:#d9691c'), '主色应为橙色')
+  assert.ok(PAGE_HTML.includes('--neu-primary:#6d5dfc'), '主色为紫色')
   // 凸起与凹陷两套阴影必须在场
   assert.ok(PAGE_HTML.includes('--raised:'), '缺凸起阴影变量')
   assert.ok(PAGE_HTML.includes('--recessed:'), '缺凹陷阴影变量')
@@ -122,15 +122,14 @@ test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边
   assert.ok(!/border:\s*1px solid #/.test(PAGE_HTML), '不应出现实色描边')
 })
 
-test('配色为橙色系深浅搭配，背景近纯白', () => {
-  // 状态色必须是橙色家族（#c8xx / #d9xx / #e0xx / #e8xx），不再是旧的绿 #2f9e76 / 红 #ff6b6b
-  assert.ok(PAGE_HTML.includes('--neu-mint:#c85d13'), '启用中应为深橙')
-  assert.ok(PAGE_HTML.includes('--neu-danger:#e89552'), '禁用应为浅橙')
-  assert.ok(PAGE_HTML.includes('--neu-primary:#d9691c'), '主色应为橙色')
-  assert.ok(PAGE_HTML.includes('--neu-violet:#e08a3c'), '隔离应为中橙')
-  // 注释里可能还提到旧色值；只看 :root 配色块
+test('配色为绿/紫/橙三色，背景近纯白', () => {
+  // 绿=启用，紫=隔离与主色，橙=禁用
+  assert.ok(PAGE_HTML.includes('--neu-mint:#2f9e76'), '启用中应为绿色')
+  assert.ok(PAGE_HTML.includes('--neu-danger:#e08a3c'), '禁用应为橙色')
+  assert.ok(PAGE_HTML.includes('--neu-primary:#6d5dfc'), '主色应为紫色')
+  assert.ok(PAGE_HTML.includes('--neu-violet:#6d5dfc'), '隔离区应为紫色')
   const rootBlock = PAGE_HTML.slice(PAGE_HTML.indexOf(':root{'), PAGE_HTML.indexOf('--raised:'))
-  assert.ok(!rootBlock.includes('#2f9e76') && !rootBlock.includes('#ff6b6b'), '不应残留旧绿/红色')
+  assert.ok(!rootBlock.includes('#c85d13') && !rootBlock.includes('#ff6b6b'), '不应残留全橙/旧红色')
   assert.ok(PAGE_HTML.includes('--neu-bg:#fdfdfd'), '背景应接近纯白')
 })
 
