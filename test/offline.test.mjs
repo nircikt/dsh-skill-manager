@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { parseSkillMd, resolveHomes, scanDisk, classify, disabledDir } from '../lib/scan.mjs'
-import { disableUserSkill, enableUserSkill, toggleBundle } from '../lib/actions.mjs'
+import { disableUserSkill, enableUserSkill, installBundleSkill } from '../lib/actions.mjs'
 
 /** 造一个隔离的 DSH_HOME + profile 目录树。 */
 function makeFixture() {
@@ -97,37 +97,40 @@ test('classify 标注状态与可用动作', () => {
   const { homes, cleanup } = makeFixture()
   try {
     const disk = scanDisk(homes)
-    // 注意：list() 只读 global layer，用户技能不在其中 —— 这里故意只给 bundle 技能，
-    // 验证用户技能依然判成 enabled（按磁盘位置而非清单）。
-    const merged = classify(disk, [
-      { name: 'bundle-skill', invocation: { modelInvocable: true, userInvocable: true } },
-    ])
+    // 用户技能在 skills/ 里 → enabled + disable
+    const merged = classify(disk, [])
     const userSkill = merged.skills.find((s) => s.name === 'demo-skill')
     assert.equal(userSkill.status, 'enabled', '用户技能按磁盘位置判为启用中')
-    assert.equal(userSkill.inHostCatalog, false, '不在 global layer 清单里属正常')
-    assert.ok(userSkill.actions.some((a) => a.action === 'disable'), '启用中的用户技能应给「禁用」')
+    assert.ok(userSkill.actions.some((a) => a.action === 'disable'))
 
+    // bundle 技能未装成副本 → disabled + enable（独立开关，不看插件启停）
     const bundled = merged.skills.find((s) => s.name === 'bundle-skill')
-    assert.equal(bundled.status, 'enabled', '已声明且未禁用的插件技能 = 启用中')
-    assert.equal(bundled.inHostCatalog, true)
-    assert.ok(bundled.actions.some((a) => a.action === 'disable-bundle'))
+    assert.equal(bundled.status, 'disabled', '未安装副本的插件技能 = 未启用')
+    assert.equal(bundled.installedAs, false)
+    assert.ok(bundled.actions.some((a) => a.action === 'enable'), '应给「启用」（复制成独立副本）')
+    assert.ok(!bundled.actions.some((a) => a.action.includes('bundle')), '不再有 bundle 级操作')
   } finally {
     cleanup()
   }
 })
 
-test('classify：bundle 未声明时判为禁用，并给「启用整个」', () => {
+test('classify：装成独立副本后插件技能判为启用，且不再单列 bundle 条目', () => {
   const { homes, cleanup } = makeFixture()
   try {
-    const profileDir = homes.profileDir
-    writeFileSync(
-      join(profileDir, 'package.json'),
-      JSON.stringify({ name: 'p', dependencies: {}, dsh: { profile: { bundles: [] } } }),
-    )
-    const merged = classify(scanDisk(homes), [])
-    const bundled = merged.skills.find((s) => s.name === 'bundle-skill')
-    assert.equal(bundled.status, 'disabled')
-    assert.ok(bundled.actions.some((a) => a.action === 'enable-bundle'), '未声明应给「启用整个」')
+    const before = scanDisk(homes)
+    const bundleSkill = before.bundleIndex.get('bundle-skill')
+    installBundleSkill(homes, bundleSkill)
+
+    const raw = scanDisk(homes)
+    const merged = classify(raw, [])
+    const copy = merged.skills.find((s) => s.name === 'bundle-skill')
+    assert.ok(copy, '副本应在 skills 里出现')
+    assert.equal(copy.status, 'enabled', '副本 = 启用中')
+    assert.equal(copy.copyOf, 'bundled-pkg', '副本要标出来源插件')
+    assert.ok(copy.actions.some((a) => a.action === 'disable'), '副本可禁用')
+    assert.ok(copy.actions.some((a) => a.action === 'resync'), '副本可同步插件最新版')
+    // 去重：同名 bundle 条目不再单列（只有副本那一行）
+    assert.equal(merged.skills.filter((s) => s.name === 'bundle-skill').length, 1, '同名只能有一行')
   } finally {
     cleanup()
   }
@@ -157,32 +160,11 @@ test('禁用→启用闭环：整目录移动并保留随附文件', () => {
   }
 })
 
-test('toggleBundle 追加与移除 disabled 块', () => {
-  const { homes, cleanup } = makeFixture()
-  try {
-    const on = toggleBundle(homes, 'bundled-plugin', true)
-    assert.equal(on.changed, true)
-    assert.deepEqual([...scanDisk(homes).profileMeta.disabledBundleIds].includes('bundled-plugin'), true)
-
-    const after = scanDisk(homes)
-    const bundled = after.skills.find((s) => s.name === 'bundle-skill')
-    const merged = classify(after, [])
-    const target = merged.skills.find((s) => s.name === 'bundle-skill')
-    assert.ok(target.reason.includes('disabled: true'))
-
-    const off = toggleBundle(homes, 'bundled-plugin', false)
-    assert.equal(off.changed, true)
-    assert.equal([...scanDisk(homes).profileMeta.disabledBundleIds].includes('bundled-plugin'), false)
-  } finally {
-    cleanup()
-  }
-})
-
 test('路径防逃逸：非法技能名被拒', () => {
   const { homes, cleanup } = makeFixture()
   try {
     assert.throws(() => disableUserSkill(homes, { name: '../evil', dir: '/tmp/x' }), /非法技能名/)
-    assert.throws(() => toggleBundle(homes, '../x', true), /非法 bundle id/)
+    assert.throws(() => installBundleSkill(homes, { name: '../evil', source: 'bundle', dir: '/tmp/x' }), /非法技能名/)
   } finally {
     cleanup()
   }

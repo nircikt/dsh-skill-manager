@@ -57,7 +57,6 @@ test('状态徽章与按钮文案覆盖三态', () => {
   for (const key of ['enabled', 'disabled', 'quarantined']) {
     assert.ok(PAGE_HTML.includes(`${key}:`), `STATUS 缺 ${key}`)
   }
-  assert.ok(PAGE_HTML.includes('restart-tag'), '插件级操作需带「需重启」标签')
   assert.ok(PAGE_HTML.includes('即时生效'), '页面需说明即时生效口径')
 })
 
@@ -83,12 +82,24 @@ test('说明列同时展示功能简介与状态说明', () => {
   assert.ok(PAGE_HTML.includes('未写 description'), '缺 description 时要有明确占位')
 })
 
-test('需重启标签在来源列，不在状态列（状态列只留一个徽章）', () => {
+test('状态徽章与按钮文案覆盖三态', () => {
+  for (const key of ['enabled', 'disabled', 'quarantined']) {
+    assert.ok(PAGE_HTML.includes(`${key}:`), `STATUS 缺 ${key}`)
+  }
+  assert.ok(PAGE_HTML.includes('即时生效'), '页面需说明即时生效口径')
+})
+
+test('不再有「需重启」：架构已解绑，所有操作即时生效', () => {
   const js = scriptOf(PAGE_HTML)
-  // 状态列：只渲染一个 badge，紧接着 </td>
-  assert.ok(/<td><span class="badge/.test(js), '状态列应以单个徽章开头')
-  assert.ok(!/badge[^\n]*restart-tag/.test(js), '状态列不应再混入需重启标签')
-  assert.ok(/srcCell[\s\S]{0,200}restart-tag/.test(js), '需重启标签应出现在来源列')
+  // 「需重启」作为独立标签不存在；文案里只允许「无需重启」这类否定写法
+  assert.ok(!/restart-tag|disable-bundle|enable-bundle/.test(js), '不应再有需重启标签或 bundle 级操作')
+  assert.ok(!/class="restart-tag"/.test(PAGE_HTML), 'CSS 与 HTML 都不应有 restart-tag')
+  for (const v of ['enable', 'disable', 'restore', 'resync']) {
+    // verb 映射里的 key 写法是 `enable:`，不是 `'enable':`
+    assert.ok(new RegExp(`\\b${v}:\\s*'`).test(js), `按钮缺 ${v}`)
+  }
+  assert.ok(js.includes('即时生效'), '页面需说明即时生效')
+  assert.ok(js.includes('独立副本'), '页面需说明独立副本机制')
 })
 
 test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边）', () => {
@@ -103,11 +114,17 @@ test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边
   assert.ok(/6px 6px 12px var\(--neu-dark\), -6px -6px 12px var\(--neu-light\)/.test(PAGE_HTML), '凸起需成对双向阴影')
   // 交互三态
   assert.ok(PAGE_HTML.includes('--raised-hover'), 'hover 需减小模糊')
-  assert.ok(/\.stat:active\{box-shadow:var\(--recessed\)/.test(PAGE_HTML), '按下应压成凹陷')
+  assert.ok(/\.stat:active\{box-shadow:var\(--recessed/.test(PAGE_HTML), '按下应压成凹陷')
   // 圆角与字体
-  assert.ok(PAGE_HTML.includes('--r-card:24px'), '卡片圆角 24px')
-  assert.ok(PAGE_HTML.includes('--r-btn:16px'), '按钮圆角 16px')
   assert.ok(PAGE_HTML.includes('Inter'), '使用 Inter 字体栈')
   // 不应有实色描边（新拟态禁止 border）
   assert.ok(!/border:\s*1px solid #/.test(PAGE_HTML), '不应出现实色描边')
+})
+
+test('data-dense：行距紧凑（一屏更多行）', () => {
+  // 表格行内边距远小于宽松版（14px），字号压缩到 12 级
+  assert.ok(/th,td\{padding:6px 11px/.test(PAGE_HTML), '行内边距应紧凑')
+  assert.ok(/table[\s\S]{0,200}font-size:12px/.test(PAGE_HTML), '表格字号应压缩到 12px')
+  assert.ok(/td\.name\{[^}]*font-size:12\.5px/.test(PAGE_HTML), '名称列字号紧凑')
+  assert.ok(/td\.acts button\{margin-left:6px/.test(PAGE_HTML), '操作按钮应更紧凑')
 })

@@ -1,6 +1,6 @@
 {
   "name": "dsh-skill-manager",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "DSH skill 管理面板：一个页面看全会话技能的启用/禁用/隔离状态，并可直接启用、禁用、从隔离区恢复。对比磁盘 SKILL.md 全集与宿主 ctx.skills.list() 权威清单。",
   "type": "module",
   "main": "./index.mjs",

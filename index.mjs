@@ -16,7 +16,13 @@
 import { join } from 'node:path'
 import { createServer } from 'node:http'
 import { buildPayload, resolveHomes, scanDisk } from './lib/scan.mjs'
-import { disableUserSkill, enableUserSkill, restoreQuarantined, toggleBundle } from './lib/actions.mjs'
+import {
+  disableUserSkill,
+  enableUserSkill,
+  installBundleSkill,
+  resyncBundleSkill,
+  restoreQuarantined,
+} from './lib/actions.mjs'
 import { PAGE_HTML } from './lib/page.mjs'
 
 /** Cordis 插件名；cordis.patch.yml 的 insert id 就是它。 */
@@ -71,23 +77,39 @@ async function runAction(payload, env, profileFallback) {
   // 用最新磁盘视图定位条目（不使用客户端传来的 path，避免伪造路径）
   const disk = scanDisk(homes)
   const skill = disk.skills.find((s) => s.name === name)
-  if (!skill) throw new Error(`磁盘上找不到技能：${name}`)
+  // 未装成副本的 bundle 技能不在 skills 里（去重时被折叠），单独到 bundleIndex 取
+  const bundleSkill = disk.bundleIndex?.get(name)
 
   switch (action) {
-    case 'disable':
-      if (skill.source === 'bundle') throw new Error('bundle 技能请用「禁用整个 bundle」')
+    case 'enable': {
+      // 统一入口：插件内技能 → 复制成独立副本；禁用区 → 搬回用户目录
+      if (skill && skill.source === 'bundle') {
+        return installBundleSkill(homes, skill)
+      }
+      if (skill && skill.source === '禁用区（可启用）') {
+        return enableUserSkill(homes, skill)
+      }
+      if (bundleSkill) {
+        return installBundleSkill(homes, bundleSkill)
+      }
+      throw new Error(`无法启用：${name} 当前状态不支持（${skill?.source ?? '未知'}）`)
+    }
+    case 'disable': {
+      if (!skill) throw new Error(`磁盘上找不到技能：${name}`)
+      if (skill.source === 'bundle') throw new Error('插件内技能本来就未启用，无需禁用')
       if (skill.source === '隔离（dsh-purge）' || skill.source === '禁用区（可启用）') {
         throw new Error(`当前来源不可再禁用：${skill.source}`)
       }
       return disableUserSkill(homes, skill)
-    case 'enable':
-      return enableUserSkill(homes, { ...skill, restoreSource: skill.restoreSource })
-    case 'restore':
+    }
+    case 'resync': {
+      if (!bundleSkill) throw new Error(`插件里已找不到 ${name}，无法同步`)
+      return resyncBundleSkill(homes, bundleSkill)
+    }
+    case 'restore': {
+      if (!skill) throw new Error(`磁盘上找不到技能：${name}`)
       return restoreQuarantined(homes, skill)
-    case 'disable-bundle':
-      return toggleBundle(homes, payload.bundle || skill.bundle, true)
-    case 'enable-bundle':
-      return toggleBundle(homes, payload.bundle || skill.bundle, false)
+    }
     default:
       throw new Error(`未知动作：${action}`)
   }
