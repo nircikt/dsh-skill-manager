@@ -90,3 +90,24 @@ test('需重启标签在来源列，不在状态列（状态列只留一个徽�
   assert.ok(!/badge[^\n]*restart-tag/.test(js), '状态列不应再混入需重启标签')
   assert.ok(/srcCell[\s\S]{0,200}restart-tag/.test(js), '需重启标签应出现在来源列')
 })
+
+test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边）', () => {
+  // 基底与暗影/高光
+  assert.ok(PAGE_HTML.includes('#e0e5ec'), '缺基底色 #e0e5ec')
+  assert.ok(PAGE_HTML.includes('#b8bcc2'), '缺暗影色 #b8bcc2')
+  assert.ok(PAGE_HTML.includes('#6d5dfc'), '缺主色 #6d5dfc')
+  // 凸起与凹陷两套阴影必须在场
+  assert.ok(PAGE_HTML.includes('--raised:'), '缺凸起阴影变量')
+  assert.ok(PAGE_HTML.includes('--recessed:'), '缺凹陷阴影变量')
+  assert.ok(/inset 5px 5px 10px/.test(PAGE_HTML), '凹陷需用 inset 阴影对')
+  assert.ok(/6px 6px 12px var\(--neu-dark\), -6px -6px 12px var\(--neu-light\)/.test(PAGE_HTML), '凸起需成对双向阴影')
+  // 交互三态
+  assert.ok(PAGE_HTML.includes('--raised-hover'), 'hover 需减小模糊')
+  assert.ok(/\.stat:active\{box-shadow:var\(--recessed\)/.test(PAGE_HTML), '按下应压成凹陷')
+  // 圆角与字体
+  assert.ok(PAGE_HTML.includes('--r-card:24px'), '卡片圆角 24px')
+  assert.ok(PAGE_HTML.includes('--r-btn:16px'), '按钮圆角 16px')
+  assert.ok(PAGE_HTML.includes('Inter'), '使用 Inter 字体栈')
+  // 不应有实色描边（新拟态禁止 border）
+  assert.ok(!/border:\s*1px solid #/.test(PAGE_HTML), '不应出现实色描边')
+})

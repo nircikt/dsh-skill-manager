@@ -1,0 +1,18 @@
+style: rebuild the panel in Neumorphism (stylekit tokens, no borders, dual shadows)
+
+Base #e0e5ec for page and every element (no element changes colour), dark shadow
+#b8bcc2, highlight #fff, blurple #6d5dfc, coral #ff6b6b, mint #2f9e76; radii
+24/16px, Inter 400-500-600 at 14px/1.6. Raised surfaces use the paired outer
+shadow, recessed ones the paired inset shadow; hover halves the blur and lifts
+1-2px, press flips the pair to inset with no displacement. No borders, no solid
+fills, no high contrast - depth comes only from the two shadows. Status colours
+tint text only, so the material stays continuous. Dark mode removed on purpose:
+neomorphism has no usable light source on a dark ground.
+
+Layout refined too: recessed search input, raised selects, one raised table with
+hairline same-colour row separators, backdrop-blurred same-colour modal mask,
+floating toast. prefers-reduced-motion disables transitions.
+
+A test now pins the design tokens (base/shadow/accent, paired shadows, hover
+blur, press-to-inset, radii, Inter stack, and that no solid border sneaks back).
+20 tests green, host verification 10/10.
