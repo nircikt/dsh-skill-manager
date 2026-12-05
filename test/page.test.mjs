@@ -154,6 +154,8 @@ test('同插件技能合并成组：组头有更新/卸载，组内列出技能�
   assert.ok(!codeOnly.includes('已是最新'), '已是最新时不显示徽章，更新按钮直接消失')
   assert.ok(/act\(\\'uninstall\\'/.test(js), '组头需要卸载按钮')
   assert.ok(js.includes('grp-skill') && js.includes('grp-name') && js.includes('grp-desc'), '组内要列出技能名与说明')
+  assert.ok(js.includes('grp-acts'), '组内每个技能要有自己的操作按钮')
+  assert.ok(PAGE_HTML.includes('.grp-acts'), '组行内按钮样式')
   assert.ok(PAGE_HTML.includes('.grp-title'), '组标题样式')
   // PAGE 是反引号模板字符串：里面有第二个反引号就会截断页面（与 v0.1.8 事故同源）。
   // 通过 vm 编译已覆盖运行时，这里再直接数源码里的反引号个数。
