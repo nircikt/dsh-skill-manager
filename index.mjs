@@ -15,7 +15,8 @@
 
 import { join } from 'node:path'
 import { createServer } from 'node:http'
-import { buildPayload } from './lib/scan.mjs'
+import { buildPayload, resolveHomes, scanDisk } from './lib/scan.mjs'
+import { disableUserSkill, enableUserSkill, restoreQuarantined, toggleBundle } from './lib/actions.mjs'
 import { PAGE_HTML } from './lib/page.mjs'
 
 /** Cordis 插件名；cordis.patch.yml 的 insert id 就是它。 */
@@ -25,6 +26,7 @@ export const name = 'skill-manager'
 export const inject = ['skills']
 
 const API_PATH = '/dsh-skill-manager/api/skills'
+const ACTION_PATH = '/dsh-skill-manager/api/action'
 const PAGE_PATH = '/dsh-skill-manager'
 
 function respond(res, status, contentType, body) {
@@ -36,6 +38,61 @@ function respond(res, status, contentType, body) {
   res.end(body)
 }
 
+function readJsonBody(req, limit = 64 * 1024) {
+  return new Promise((resolvePromise, rejectPromise) => {
+    const chunks = []
+    let size = 0
+    req.on('data', (chunk) => {
+      size += chunk.length
+      if (size > limit) {
+        rejectPromise(new Error('请求体过大'))
+        req.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => {
+      try {
+        const text = Buffer.concat(chunks).toString('utf8').trim()
+        resolvePromise(text ? JSON.parse(text) : {})
+      } catch (error) {
+        rejectPromise(new Error(`请求体不是合法 JSON：${error.message}`))
+      }
+    })
+    req.on('error', rejectPromise)
+  })
+}
+
+/** 执行一个管理动作。返回给客户端的结果对象。 */
+async function runAction(payload, env, profileFallback) {
+  const { action, name } = payload ?? {}
+  if (!action || !name) throw new Error('缺少 action 或 name')
+  const homes = resolveHomes(env, profileFallback)
+  // 用最新磁盘视图定位条目（不使用客户端传来的 path，避免伪造路径）
+  const disk = scanDisk(homes)
+  const skill = disk.skills.find((s) => s.name === name)
+  if (!skill) throw new Error(`磁盘上找不到技能：${name}`)
+
+  switch (action) {
+    case 'disable':
+      if (skill.source === 'bundle') throw new Error('bundle 技能请用「禁用整个 bundle」')
+      if (skill.source === '隔离（dsh-purge）' || skill.source === '禁用区（可启用）') {
+        throw new Error(`当前来源不可再禁用：${skill.source}`)
+      }
+      return disableUserSkill(homes, skill)
+    case 'enable':
+      return enableUserSkill(homes, { ...skill, restoreSource: skill.restoreSource })
+    case 'restore':
+      return restoreQuarantined(homes, skill)
+    case 'disable-bundle':
+      return toggleBundle(homes, payload.bundle || skill.bundle, true)
+    case 'enable-bundle':
+      return toggleBundle(homes, payload.bundle || skill.bundle, false)
+    default:
+      throw new Error(`未知动作：${action}`)
+  }
+}
+
 /** 请求分发：webServer 路由与独立 HTTP 服务共用同一套逻辑。 */
 async function dispatch(skillsService, req, res) {
   const url = new URL(req.url ?? '/', 'http://localhost')
@@ -45,12 +102,22 @@ async function dispatch(skillsService, req, res) {
       const payload = await buildPayload(skillsService, process.env, profile)
       respond(res, 200, 'application/json; charset=utf-8', JSON.stringify(payload))
     } catch (error) {
-      respond(
-        res,
-        500,
-        'application/json; charset=utf-8',
-        JSON.stringify({ error: error instanceof Error ? error.message : String(error) }),
-      )
+      respond(res, 500, 'application/json; charset=utf-8', JSON.stringify({ error: error instanceof Error ? error.message : String(error) }))
+    }
+    return
+  }
+  if (url.pathname === ACTION_PATH) {
+    if (req.method !== 'POST') {
+      respond(res, 405, 'application/json; charset=utf-8', JSON.stringify({ ok: false, error: '请用 POST' }))
+      return
+    }
+    try {
+      const body = await readJsonBody(req)
+      const profile = url.searchParams.get('profile') || undefined
+      const result = await runAction(body, process.env, profile)
+      respond(res, 200, 'application/json; charset=utf-8', JSON.stringify({ ok: true, ...result }))
+    } catch (error) {
+      respond(res, 400, 'application/json; charset=utf-8', JSON.stringify({ ok: false, error: error instanceof Error ? error.message : String(error) }))
     }
     return
   }
@@ -137,6 +204,15 @@ export function apply(ctx, config = {}) {
         server.register({
           kind: 'exact',
           path: API_PATH,
+          handler: (req, res) => {
+            void dispatch(skillsService, req, res)
+          },
+        }),
+      )
+      disposers.push(
+        server.register({
+          kind: 'exact',
+          path: ACTION_PATH,
           handler: (req, res) => {
             void dispatch(skillsService, req, res)
           },

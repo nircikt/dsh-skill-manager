@@ -1,7 +1,7 @@
 {
   "name": "dsh-skill-manager",
-  "version": "0.1.0",
-  "description": "DSH skill 管理面板：一个页面看全会话技能的启用/禁用/隔离/格式不识别状态。对比「磁盘上的全部 SKILL.md」与「宿主 ctx.skills.list() 权威清单」，差集给出可行动的原因。",
+  "version": "0.1.1",
+  "description": "DSH skill 管理面板：一个页面看全会话技能的启用/禁用/隔离状态，并可直接启用、禁用、从隔离区恢复。对比磁盘 SKILL.md 全集与宿主 ctx.skills.list() 权威清单。",
   "type": "module",
   "main": "./index.mjs",
   "exports": {
@@ -12,8 +12,12 @@
     "cordis.patch.yml",
     "index.mjs",
     "lib/",
+    "test/",
     "README.md"
   ],
+  "scripts": {
+    "test": "node --test test/offline.test.mjs"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
