@@ -122,14 +122,14 @@ test('Neumorphism 设计 tokens 在位（基底同色 + 双向阴影，无描边
   assert.ok(!/border:\s*1px solid #/.test(PAGE_HTML), '不应出现实色描边')
 })
 
-test('配色为绿/紫/橙三色，背景近纯白', () => {
-  // 绿=启用，紫=隔离与主色，橙=禁用
+test('配色为绿/紫/红三色，背景近纯白', () => {
+  // 绿=启用，紫=隔离与主色，红=禁用
   assert.ok(PAGE_HTML.includes('--neu-mint:#2f9e76'), '启用中应为绿色')
-  assert.ok(PAGE_HTML.includes('--neu-danger:#ff9f43'), '禁用应为艳丽浅橙 #ff9f43')
+  assert.ok(PAGE_HTML.includes('--neu-danger:#e5484d'), '禁用应为红色 #e5484d')
   assert.ok(PAGE_HTML.includes('--neu-primary:#6d5dfc'), '主色应为紫色')
   assert.ok(PAGE_HTML.includes('--neu-violet:#6d5dfc'), '隔离区应为紫色')
   const rootBlock = PAGE_HTML.slice(PAGE_HTML.indexOf(':root{'), PAGE_HTML.indexOf('--raised:'))
-  assert.ok(!rootBlock.includes('#c85d13') && !rootBlock.includes('#ff6b6b'), '不应残留全橙/旧红色')
+  assert.ok(!rootBlock.includes('#ff9f43') && !rootBlock.includes('#ca6924'), '不应残留橙色系')
   assert.ok(PAGE_HTML.includes('--neu-bg:#fdfdfd'), '背景应接近纯白')
 })
 

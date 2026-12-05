@@ -23,6 +23,7 @@ import {
   resyncBundleSkill,
   restoreQuarantined,
   uninstallCopy,
+  uninstallSkill,
   updatePluginCopies,
 } from './lib/actions.mjs'
 import { PAGE_HTML } from './lib/page.mjs'
@@ -115,8 +116,10 @@ async function runAction(payload, env, profileFallback) {
       return updatePluginCopies(homes, name)
     }
     case 'uninstall': {
-      // 彻底删除副本（单个技能名或 plugin:<id> 整组）
-      return uninstallCopy(homes, name)
+      // plugin:<id> = 整组卸载副本；否则按磁盘条目定位，任意来源的单个技能都能删
+      if (String(name).startsWith('plugin:')) return uninstallCopy(homes, name)
+      if (!skill) throw new Error(`磁盘上找不到技能：${name}`)
+      return uninstallSkill(homes, skill)
     }
     case 'restore': {
       if (!skill) throw new Error(`磁盘上找不到技能：${name}`)

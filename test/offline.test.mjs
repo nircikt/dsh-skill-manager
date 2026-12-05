@@ -145,6 +145,27 @@ test('classify：装成独立副本后插件技能判为启用，且不再单列
   }
 })
 
+test('每个技能都带「卸载」；插件包内原件不带', () => {
+  const { homes, cleanup } = makeFixture()
+  try {
+    const merged = classify(scanDisk(homes), [])
+    for (const s of merged.skills) {
+      const hasUninstall = (s.actions || []).some((a) => a.action === 'uninstall')
+      if (s.source === 'bundle') {
+        assert.equal(hasUninstall, false, `插件原件 ${s.name} 不应有卸载（删它等于破坏插件）`)
+      } else {
+        assert.equal(hasUninstall, true, `${s.name}（${s.source}）应有卸载`)
+      }
+      // 未禁用的技能都该有「禁用」
+      if (s.status === 'enabled') {
+        assert.ok((s.actions || []).some((a) => a.action === 'disable'), `${s.name} 启用中应可禁用`)
+      }
+    }
+  } finally {
+    cleanup()
+  }
+})
+
 test('禁用→启用闭环：整目录移动并保留随附文件', () => {
   const { homes, cleanup } = makeFixture()
   try {
