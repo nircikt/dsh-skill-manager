@@ -1,7 +1,0 @@
-style: green / purple / orange palette (all-orange was hard to read)
-
-The all-orange scheme looked flat, so status colours go back to three roles:
-green #2f9e76 for enabled, purple #6d5dfc for quarantine and primary/action
-(unchanged from before), orange #e08a3c for disabled/warning. Background
-#fdfdfd and shadow #dde2e9 stay. Tests updated to assert the three-colour
-mapping; 26 green, 10/10 host verification.
