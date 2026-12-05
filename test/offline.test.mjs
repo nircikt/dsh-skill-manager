@@ -55,6 +55,26 @@ test('parseSkillMd 解析 frontmatter 与 Claude 格式标记', () => {
   }
 })
 
+test('parseSkillMd 解析 YAML 多行 description（> 折叠 / | 保留换行）', () => {
+  const { root, cleanup } = makeFixture()
+  try {
+    const folded = join(root, 'folded.md')
+    writeFileSync(
+      folded,
+      '---\nname: f\ndescription: >-\n  第一段文字\n  第二段文字\nwhenToUse: 触发\n---\nbody',
+    )
+    const f = parseSkillMd(folded)
+    assert.equal(f.meta.description, '第一段文字 第二段文字', '> 应折叠成单行空格连接')
+    assert.equal(f.meta.whenToUse, '触发', '多行块之后的关键字仍要解析到')
+
+    const literal = join(root, 'literal.md')
+    writeFileSync(literal, '---\nname: l\ndescription: |\n  行一\n  行二\n---\n')
+    assert.equal(parseSkillMd(literal).meta.description, '行一\n行二', '| 应保留换行')
+  } finally {
+    cleanup()
+  }
+})
+
 test('scanDisk 汇总用户技能与 bundle 技能', () => {
   const { homes, cleanup } = makeFixture()
   try {

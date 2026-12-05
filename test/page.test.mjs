@@ -64,3 +64,29 @@ test('状态徽章与按钮文案覆盖三态', () => {
 test('页面转义函数覆盖关键字符', () => {
   assert.ok(PAGE_HTML.includes('&amp;') && PAGE_HTML.includes('&lt;') && PAGE_HTML.includes('&gt;'))
 })
+
+test('统计卡片是可点筛选器，六种视图齐全', () => {
+  // 卡片渲染成 button 且带 data-filter
+  assert.ok(PAGE_HTML.includes('data-filter="'), '统计卡片需带 data-filter')
+  assert.ok(PAGE_HTML.includes('function setFilter'), '需有 setFilter')
+  assert.ok(PAGE_HTML.includes('class="stat '), '卡片复用 .stat 样式')
+  assert.ok(PAGE_HTML.includes('is-active'), '当前筛选项需高亮')
+  for (const v of ['enabled', 'disabled', 'quarantined', 'all', 'builtin', 'catalog']) {
+    assert.ok(PAGE_HTML.includes(`value="${v}"`), `下拉缺视图 ${v}`)
+  }
+})
+
+test('说明列同时展示功能简介与状态说明', () => {
+  assert.ok(PAGE_HTML.includes('class="intro"'), '功能简介用 .intro')
+  assert.ok(PAGE_HTML.includes('stateNote'), '状态说明单独一段')
+  assert.ok(PAGE_HTML.includes('function clip') || PAGE_HTML.includes('const clip ='), '需有截断函数')
+  assert.ok(PAGE_HTML.includes('未写 description'), '缺 description 时要有明确占位')
+})
+
+test('需重启标签在来源列，不在状态列（状态列只留一个徽章）', () => {
+  const js = scriptOf(PAGE_HTML)
+  // 状态列：只渲染一个 badge，紧接着 </td>
+  assert.ok(/<td><span class="badge/.test(js), '状态列应以单个徽章开头')
+  assert.ok(!/badge[^\n]*restart-tag/.test(js), '状态列不应再混入需重启标签')
+  assert.ok(/srcCell[\s\S]{0,200}restart-tag/.test(js), '需重启标签应出现在来源列')
+})
