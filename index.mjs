@@ -121,7 +121,17 @@ async function dispatch(skillsService, req, res) {
     }
     return
   }
-  respond(res, 200, 'text/html; charset=utf-8', PAGE_HTML)
+  if (url.pathname === PAGE_PATH || url.pathname === `${PAGE_PATH}/`) {
+    respond(res, 200, 'text/html; charset=utf-8', PAGE_HTML)
+    return
+  }
+  // 未知路径明确 404：早先这里兜底返回 HTML，接口路径写错时会伪装成
+  // 「Unexpected token '<' ... is not valid JSON」，把真问题藏起来。
+  respond(res, 404, 'application/json; charset=utf-8', JSON.stringify({
+    ok: false,
+    error: `未知路径 ${url.pathname}`,
+    routes: [PAGE_PATH, API_PATH, ACTION_PATH],
+  }))
 }
 
 export function apply(ctx, config = {}) {

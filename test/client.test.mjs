@@ -4,9 +4,8 @@ import vm from 'node:vm'
 
 const src = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8')
 
-// ---- mock 宿主环境 ----
 let captured = null
-const registered = { tabs: [], slots: [] }
+const registered = { tabs: [], panelList: [], main: [] }
 
 const fakeReact = {
   createElement: (type, props, ...children) => ({ type, props, children }),
@@ -17,12 +16,10 @@ const sandbox = {
     __ModuleLoader__: {
       load: (spec) => {
         captured = spec
-        // 模拟宿主：给出 require 与 module/exports
-        const mod = spec.factory((name) => {
+        spec.exports = spec.factory((name) => {
           if (name === 'react') return fakeReact
           throw new Error(`unexpected require: ${name}`)
         })
-        captured.exports = mod
       },
     },
   },
@@ -32,39 +29,50 @@ const sandbox = {
 vm.createContext(sandbox)
 vm.runInContext(src, sandbox, { filename: 'client.js' })
 
-console.log('load() called:', captured !== null)
-console.log('module id:', captured?.id)
-console.log('exports keys:', Object.keys(captured?.exports ?? {}).join(', '))
+console.log('load() called:', captured !== null, '| id:', captured?.id)
+console.log('exports:', Object.keys(captured?.exports ?? {}).join(', '))
 console.log('name:', captured?.exports?.name, '| apply:', typeof captured?.exports?.apply)
 
-// ---- mock ctx ----
-const effects = []
+/** 造一个带 slots + sidebarRightTabs 的 scope。 */
+function makeScope() {
+  const slots = {
+    inject(name, factory) {
+      const dispose = factory()
+      return () => dispose?.()
+    },
+    register(spec, component) {
+      const bucket =
+        spec.name === 'sidebar.panellist' ? registered.panelList :
+        spec.name === 'main' ? registered.main : registered.tabs
+      const record = { spec, component }
+      bucket.push(record)
+      return () => {
+        const i = bucket.indexOf(record)
+        if (i >= 0) bucket.splice(i, 1)
+      }
+    },
+  }
+  const sidebarRightTabs = {
+    register(def) {
+      registered.tabs.push({ spec: def, component: null, kind: 'tabtype' })
+      return () => {
+        const i = registered.tabs.findIndex((r) => r.spec === def)
+        if (i >= 0) registered.tabs.splice(i, 1)
+      }
+    },
+  }
+  return { slots, sidebarRightTabs }
+}
+
 const ctx = {
   inject(deps, cb) {
-    if (deps.includes('sidebarRightTabs')) {
-      const scope = {
-        sidebarRightTabs: {
-          register(def) {
-            registered.tabs.push(def)
-            return () => registered.tabs.splice(registered.tabs.indexOf(def), 1)
-          },
-        },
-        slots: {
-          inject(name, factory) {
-            const dispose = factory()
-            return () => dispose?.()
-          },
-          register(spec, component) {
-            registered.slots.push({ spec, component })
-            return () => registered.slots.splice(registered.slots.findIndex((s) => s.spec === spec), 1)
-          },
-        },
-      }
-      effects.push(cb(scope))
-    }
-  },
-  effect(fn) {
-    effects.push(fn(() => {}))
+    const scope = makeScope()
+    // 真实 Cordis 的作用域带着全部已注册服务，mock 也照此：总是交出 slots，
+    // 只有被请求的那个服务额外保证存在。
+    const out = { slots: scope.slots }
+    if (deps.includes('slots')) out.slots = scope.slots
+    if (deps.includes('sidebarRightTabs')) out.sidebarRightTabs = scope.sidebarRightTabs
+    cb(out)
   },
   logger: { info() {}, warn() {} },
 }
@@ -72,38 +80,51 @@ const ctx = {
 captured.exports.apply(ctx)
 
 console.log('\n=== 注册结果 ===')
-console.log('tabs:', JSON.stringify(registered.tabs.map((t) => ({ id: t.id, kind: t.kind, guide: t.guide?.length }))))
-console.log('slots:', JSON.stringify(registered.slots.map((s) => s.spec.name + ' key=' + s.spec.key)))
+console.log('main keys:', JSON.stringify(registered.main.map((r) => r.spec.key)))
+console.log('panellist:', JSON.stringify(registered.panelList.map((r) => ({ id: r.spec.id, order: r.spec.order, label: typeof r.spec.label === 'function' ? r.spec.label() : r.spec.label }))))
+const tabType = registered.tabs.find((r) => r.kind === 'tabtype')
+const tabSlots = registered.tabs.filter((r) => r.kind !== 'tabtype')
+console.log('tab type:', JSON.stringify({ id: tabType?.spec.id, kind: tabType?.spec.kind, guide: tabType?.spec.guide?.length }))
+console.log('tab slots:', JSON.stringify(tabSlots.map((r) => r.spec.name + ' key=' + r.spec.key)))
 
-// 正文组件能渲染出 iframe 吗
-const body = registered.slots.find((s) => s.spec.name === 'sidebar.right.pane.tab')?.component
-const tree = body?.({})
-console.log('\n=== 正文渲染 ===')
-console.log('element type:', tree?.type, '| src:', tree?.props?.src)
+// 正文渲染
+const mainBody = registered.main[0]?.component
+const tree = mainBody?.({})
+const iframe = tree?.children?.[0]
+console.log('\n=== 渲染 ===')
+console.log('main 外层:', tree?.type, '| iframe src:', iframe?.props?.src)
+
+// 图标组件
+const icon = registered.panelList[0]?.component
+const iconTree = icon?.({ size: 18, active: false })
+console.log('icon:', iconTree?.type, '| width:', iconTree?.props?.width, '| paths:', iconTree?.children?.length)
 
 // 标题组件
-const title = registered.slots.find((s) => s.spec.name === 'sidebar.right.pane.tab.title')?.component
-console.log('title element:', title?.()?.type, '| text:', title?.()?.children?.[0])
+const titleComp = tabSlots.find((r) => r.spec.name === 'sidebar.right.pane.tab.title')?.component
+console.log('title:', titleComp?.()?.children?.[0])
 
-// 异常路径：ctx 缺 sidebarRightTabs 时不应抛
-const bareCtx = { inject(deps, cb) { if (deps.includes('sidebarRightTabs')) cb({}) } }
+// ---- 异常路径 ----
+const checks = []
+try { captured.exports.apply(undefined); checks.push('空 ctx OK') } catch (e) { checks.push('空 ctx 抛错: ' + e.message) }
+try { captured.exports.apply({}); checks.push('{} ctx OK') } catch (e) { checks.push('{} ctx 抛错: ' + e.message) }
 try {
-  captured.exports.apply(bareCtx)
-  console.log('\n缺 sidebarRightTabs 时安全退出: OK')
-} catch (e) {
-  console.log('\n缺 sidebarRightTabs 时抛错（不应该）:', e.message)
-  process.exitCode = 1
-}
-
-// 完全空 ctx
+  captured.exports.apply({ inject: (deps, cb) => cb({}) })
+  checks.push('服务全缺 OK')
+} catch (e) { checks.push('服务全缺 抛错: ' + e.message) }
 try {
-  captured.exports.apply(undefined)
-  captured.exports.apply({})
-  console.log('空 ctx 安全退出: OK')
-} catch (e) {
-  console.log('空 ctx 抛错（不应该）:', e.message)
-  process.exitCode = 1
-}
+  captured.exports.apply({ inject: (deps, cb) => cb({ slots: { inject() { throw new Error('boom') }, register() {} } }) })
+  checks.push('slots 抛错时 OK')
+} catch (e) { checks.push('slots 抛错时崩了: ' + e.message) }
+console.log('\n=== 异常路径 ===')
+for (const c of checks) console.log(' ', c)
 
-console.log('\nRESULT:', registered.tabs.length === 1 && registered.slots.length === 2 ? 'PASS' : 'FAIL')
+const ok =
+  registered.main.length === 1 &&
+  registered.panelList.length === 1 &&
+  registered.main[0].spec.key === registered.panelList[0].spec.id &&
+  tabType !== undefined &&
+  tabSlots.length === 2 &&
+  iframe?.props?.src?.includes('49310')
+console.log('\nRESULT:', ok ? 'PASS' : 'FAIL')
+if (!ok) process.exitCode = 1
 process.exit(process.exitCode ?? 0)

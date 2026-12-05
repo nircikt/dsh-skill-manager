@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.1.3 — 2026-12-05
+
+**修两个「界面看不到 / 加载不出来」的真 bug。**
+
+### ① 页面 JSON 解析失败（`Unexpected token '<'`）
+
+页面挂在 `/dsh-skill-manager`（**没有尾斜杠**），前端却用相对路径 `fetch('api/skills')` ——
+浏览器把它解析成根上的 `/api/skills`，而服务端对未知路径兜底返回了 HTML 页面，
+于是 `JSON.parse` 收到 `<!doctype html>` 直接抛错。
+
+两处都修：
+
+- 前端用绝对前缀 `API_BASE = '/dsh-skill-manager/api'`，页面挂在 `/`、`/dsh-skill-manager`
+  或 `/dsh-skill-manager/` 都能用；
+- 服务端未知路径改为 **404 + JSON**（列出可用路由），不再拿 HTML 掩盖真问题。
+
+### ② GUI 左侧看不到入口
+
+上一版只注册了 `sidebarRightTabs` + `sidebar.right.pane.tab`（右侧边栏 tab），
+而 DSH 左侧导航列表是**另一个 slot**：`sidebar.panellist`（图标项）配 `main`（中央面板），
+两者按 **id 与 key 相同**配对。缺了这对，左侧自然什么都不出现。
+
+现在三处都注册（与 dsh-context 完全同一条公开路径）：
+
+| 注册 | slot / 服务 | 作用 |
+|---|---|---|
+| ① | `sidebar.panellist`（id=`dsh-skill-manager`, order=40, label=`技能管理`） | 左侧导航图标项 |
+| ② | `main`（key=`dsh-skill-manager`） | 点左侧项后中央区域的面板 |
+| ③ | `sidebarRightTabs` + `sidebar.right.pane.tab(.title)` | 右侧边栏的 tab（补充入口） |
+
+另修一处健壮性问题：`sidebarRightTabs` 的作用域里不保证带 `slots`，正文注册现在
+优先用作用域、拿不到则回退到顶层 `ctx.slots`。
+
+### 测试
+
+`test/client.test.mjs` 重写为覆盖新结构：断言 `main.key === panellist.id`、
+1 个 tab 类型 + 2 个 tab slot、正文渲染出指向 49310 的 iframe、图标是 svg、
+标题为「技能管理」，以及 4 条异常路径（空 ctx / `{}` / 服务全缺 / `slots` 抛错）
+全部安全退出。**8/8 全绿**（7 服务端 + 1 client）。
+
 ## 0.1.2 — 2026-12-05
 
 **新增右侧 Sidebar 集成**：会话面板里多一个「技能管理」tab，不再是只能开浏览器的独立页面。
