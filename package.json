@@ -1,6 +1,6 @@
 {
   "name": "dsh-skill-manager",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "DSH skill 管理面板：一个页面看全会话技能的启用/禁用/隔离状态，并可直接启用、禁用、从隔离区恢复。对比磁盘 SKILL.md 全集与宿主 ctx.skills.list() 权威清单。",
   "type": "module",
   "main": "./index.mjs",
@@ -30,11 +30,24 @@
         "@deepseek-ai/dsh-client-ui-slots",
         "@deepseek-ai/dsh-client-ui-sidebar-right"
       ]
+    },
+    "compatibility": {
+      "dsh": ">=0.2.1-rc.1 <0.3.0",
+      "profiles": [
+        "desktop",
+        "web"
+      ],
+      "dshReleases": {
+        "0.2.1-rc.5": "unknown",
+        "0.2.2-rc.1": "unknown",
+        "0.2.2-rc.2": "unknown",
+        "0.2.2-rc.3": "unknown",
+        "0.2.2-rc.5": "compatible"
+      }
     }
   },
   "engines": {
-    "node": ">=20.11.0",
-    "dsh": ">=0.1.7-rc.2 <0.3.0-0"
+    "node": ">=20.11.0"
   },
   "keywords": [
     "dsh",
