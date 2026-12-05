@@ -1,0 +1,19 @@
+feat: group skills from the same plugin into one row, with update/uninstall
+
+Plugin-bundled skills that share a copyOf origin (rea-kit ships four) are now
+rendered as a single group row: plugin name as the title, a status badge with
+the item count, all skill names with their descriptions listed in the detail
+column, and update/uninstall actions on the group. Standalone skills keep their
+single rows.
+
+New actions:
+- update (name=plugin:<id>) overwrites every copy of that plugin with the
+  current bundled version, replacing the old single-skill resync for groups
+- uninstall (name=plugin:<id> or a skill name) deletes the copy directories
+  and their state records outright. It refuses native user skills - those must
+  be disabled (moved to skills-disabled) so user data is never deleted. The
+  plugin originals stay, so an uninstalled group can be installed again.
+
+Also fixed another backtick-inside-the-PAGE-template-string (same class as
+v0.1.8); a test now asserts the template body contains no backticks at all.
+24 tests green, host verification 10/10.

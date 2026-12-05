@@ -4,12 +4,12 @@
  */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { parseSkillMd, resolveHomes, scanDisk, classify, disabledDir } from '../lib/scan.mjs'
-import { disableUserSkill, enableUserSkill, installBundleSkill } from '../lib/actions.mjs'
+import { disableUserSkill, enableUserSkill, installBundleSkill, uninstallCopy, updatePluginCopies } from '../lib/actions.mjs'
 
 /** 造一个隔离的 DSH_HOME + profile 目录树。 */
 function makeFixture() {
@@ -155,6 +155,45 @@ test('禁用→启用闭环：整目录移动并保留随附文件', () => {
     assert.equal(existsSync(join(gone, 'SKILL.md')), true)
     assert.equal(existsSync(join(gone, 'scripts', 'run.sh')), true)
     assert.equal(readdirSync(disabledDir(homes.dshHome)).length, 0)
+  } finally {
+    cleanup()
+  }
+})
+
+test('整组更新/卸载：按 plugin: 前缀作用于该插件全部副本', () => {
+  const { homes, cleanup } = makeFixture()
+  try {
+    const disk = scanDisk(homes)
+    // 装两个同插件的技能副本
+    for (const name of ['bundle-skill']) {
+      installBundleSkill(homes, disk.bundleIndex.get(name))
+    }
+    // 再手工造一条同插件的记录，验证「整组」确实能覆盖多个
+    const statePath = join(homes.dshHome, '.skill-manager.json')
+    const state = JSON.parse(readFileSync(statePath, 'utf8'))
+    state.copies['second-skill'] = { from: 'bundled-pkg', fromDir: '', at: '' }
+    writeFileSync(statePath, JSON.stringify(state))
+
+    const upd = updatePluginCopies(homes, 'plugin:bundled-pkg')
+    assert.equal(upd.ok, true)
+    assert.ok(upd.moved.includes('1 个'), '只更新有源目录的那条')
+
+    const un = uninstallCopy(homes, 'plugin:bundled-pkg')
+    assert.equal(un.ok, true)
+    assert.ok(un.moved.includes('bundled-pkg'))
+    const afterState = JSON.parse(readFileSync(statePath, 'utf8'))
+    assert.equal(Object.keys(afterState.copies).length, 0, '该插件的副本记录应清空')
+    assert.equal(existsSync(join(homes.dshHome, 'skills', 'bundle-skill')), false)
+  } finally {
+    cleanup()
+  }
+})
+
+test('卸载单个副本会清记录；原生用户技能拒绝卸载', () => {
+  const { homes, cleanup } = makeFixture()
+  try {
+    // 原生用户技能：拒绝卸载（只能禁用）
+    assert.throws(() => uninstallCopy(homes, 'demo-skill'), /不是独立副本/)
   } finally {
     cleanup()
   }

@@ -22,6 +22,8 @@ import {
   installBundleSkill,
   resyncBundleSkill,
   restoreQuarantined,
+  uninstallCopy,
+  updatePluginCopies,
 } from './lib/actions.mjs'
 import { PAGE_HTML } from './lib/page.mjs'
 
@@ -72,7 +74,9 @@ function readJsonBody(req, limit = 64 * 1024) {
 /** 执行一个管理动作。返回给客户端的结果对象。 */
 async function runAction(payload, env, profileFallback) {
   const { action, name } = payload ?? {}
-  if (!action || !name) throw new Error('缺少 action 或 name')
+  if (!action) throw new Error('缺少 action')
+  // plugin: 前缀用于整组操作，不做技能名校验
+  if (!name && action !== 'uninstall' && action !== 'update') throw new Error('缺少 name')
   const homes = resolveHomes(env, profileFallback)
   // 用最新磁盘视图定位条目（不使用客户端传来的 path，避免伪造路径）
   const disk = scanDisk(homes)
@@ -105,6 +109,14 @@ async function runAction(payload, env, profileFallback) {
     case 'resync': {
       if (!bundleSkill) throw new Error(`插件里已找不到 ${name}，无法同步`)
       return resyncBundleSkill(homes, bundleSkill)
+    }
+    case 'update': {
+      // 整组更新：name = plugin:<id>
+      return updatePluginCopies(homes, name)
+    }
+    case 'uninstall': {
+      // 彻底删除副本（单个技能名或 plugin:<id> 整组）
+      return uninstallCopy(homes, name)
     }
     case 'restore': {
       if (!skill) throw new Error(`磁盘上找不到技能：${name}`)

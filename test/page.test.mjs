@@ -9,6 +9,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import { readFileSync } from 'node:fs'
 
 import { PAGE_HTML } from '../lib/page.mjs'
 
@@ -127,4 +128,21 @@ test('data-dense：行距紧凑（一屏更多行）', () => {
   assert.ok(/table[\s\S]{0,200}font-size:12px/.test(PAGE_HTML), '表格字号应压缩到 12px')
   assert.ok(/td\.name\{[^}]*font-size:12\.5px/.test(PAGE_HTML), '名称列字号紧凑')
   assert.ok(/td\.acts button\{margin-left:6px/.test(PAGE_HTML), '操作按钮应更紧凑')
+})
+
+test('同插件技能合并成组：组头有更新/卸载，组内列出技能名与说明', () => {
+  const js = scriptOf(PAGE_HTML)
+  assert.ok(js.includes('groups = new Map()'), '需要分组逻辑')
+  assert.ok(js.includes('groups.values()'), '需要渲染分组行')
+  assert.ok(js.includes('groupRow'), '需要组行渲染函数')
+  assert.ok(js.includes("'plugin:' + x.copyOf"), '按 copyOf 分组')
+  assert.ok(/act\(\\'update\\'/.test(js), '组头需要更新按钮')
+  assert.ok(/act\(\\'uninstall\\'/.test(js), '组头需要卸载按钮')
+  assert.ok(js.includes('grp-skill') && js.includes('grp-name') && js.includes('grp-desc'), '组内要列出技能名与说明')
+  assert.ok(PAGE_HTML.includes('.grp-title'), '组标题样式')
+  // PAGE 是反引号模板字符串：里面有第二个反引号就会截断页面（与 v0.1.8 事故同源）。
+  // 通过 vm 编译已覆盖运行时，这里再直接数源码里的反引号个数。
+  const source = readFileSync(new URL('../lib/page.mjs', import.meta.url), 'utf8')
+  const body = source.slice(source.indexOf('const PAGE = `') + 14, source.lastIndexOf('`\n\nexport const PAGE_HTML'))
+  assert.ok(!body.includes('`'), 'PAGE 模板内不得出现反引号（会截断页面）')
 })
