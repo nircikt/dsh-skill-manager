@@ -105,7 +105,7 @@ desktop profile 的插件 CLI/GUI 安装不可用（DSH 桌面 profile 由应用
 
 1. 复制本目录到 `profiles\<名字>\node_modules\dsh-skill-manager\`
 2. profile `package.json`：
-   - `dependencies` 加 `"dsh-skill-manager": "0.1.6"`
+   - `dependencies` 加 `"dsh-skill-manager": "0.1.7"`
    - `dsh.profile.bundles` 加 `"dsh-skill-manager"`
 3. 验证：`node tools\verify-manual-plugin.mjs dsh-skill-manager`（期望 10/10 PASS）
 4. **重启 DSH**（client bundle 在应用启动时装配）

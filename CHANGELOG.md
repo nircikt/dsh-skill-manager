@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.1.7 — 2026-12-05
+
+**修「点了没反应」的真凶：`confirm()` 在 sandboxed iframe 里被静默拦截。**
+
+### 现象
+
+侧边栏 tab 里点「恢复到用户技能目录」，什么都没发生——没有确认框、没有 toast、技能还在隔离区。
+
+### 根因
+
+面板嵌在 iframe 里，`client.js` 的 sandbox 声明是：
+
+```
+sandbox="allow-scripts allow-forms allow-same-origin allow-popups"
+```
+
+**缺 `allow-modals`**。这个策略下浏览器会**静默忽略** `window.confirm()` 并让它直接返回
+`false` —— 于是 `if (!confirm(...)) return` 立刻退出，请求根本没发出去。
+独立网页（不在 iframe 里）是正常的，只有侧边栏 tab 里坏，所以特别难察觉。
+
+实测证据（同一时刻直接 POST 接口）：`{"ok":true,"moved":"..._purge-quarantine\\...\\hindsight-coding-agent-setup
+-> ...skills\\hindsight-coding-agent-setup"}`，且该技能当场出现在会话可用技能列表里 ——
+接口和实时性都是好的，问题只在前端那一步被拦。
+
+### 修复（双保险）
+
+1. **面板改用自绘确认框** `askConfirm()`：遮罩 + 对话框 + 确定/取消，返回 Promise。
+   不依赖任何浏览器原生对话框，sandbox 策略再怎么收紧都不影响。
+   ESC / 点遮罩 = 取消，打开即聚焦「确定」。
+2. iframe sandbox 补上 `allow-modals`（为将来可能出现的原生对话框留退路）。
+
+### 验证
+
+- 提取页面 JS 区段、剔除注释后扫描：`confirm(` / `alert(` / `prompt(` 出现 **0 次**，
+  `await askConfirm(` 1 处
+- 页面结构断言：`#mask` 对话框、`#dlgOk`、`askConfirm` 定义与调用、需重启标签、生效时机提示、
+  API 绝对路径 —— 全 PASS
+- 单测 9/9 绿；宿主验收 10/10 PASS
+
 ## 0.1.6 — 2026-12-05
 
 **把「生效时机」做进界面，并补齐可移植性声明。**
