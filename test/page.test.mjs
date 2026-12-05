@@ -137,6 +137,10 @@ test('同插件技能合并成组：组头有更新/卸载，组内列出技能�
   assert.ok(js.includes('groupRow'), '需要组行渲染函数')
   assert.ok(js.includes("'plugin:' + x.copyOf"), '按 copyOf 分组')
   assert.ok(/act\(\\'update\\'/.test(js), '组头需要更新按钮')
+  assert.ok(js.includes('needsUpdate'), '组头需按 upToDate 判断更新按钮')
+  // 注释里提到「已是最新」，只看代码行
+  const codeOnly = js.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n')
+  assert.ok(!codeOnly.includes('已是最新'), '已是最新时不显示徽章，更新按钮直接消失')
   assert.ok(/act\(\\'uninstall\\'/.test(js), '组头需要卸载按钮')
   assert.ok(js.includes('grp-skill') && js.includes('grp-name') && js.includes('grp-desc'), '组内要列出技能名与说明')
   assert.ok(PAGE_HTML.includes('.grp-title'), '组标题样式')

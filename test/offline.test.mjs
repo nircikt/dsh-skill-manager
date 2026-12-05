@@ -198,6 +198,30 @@ test('整组更新/卸载：按 plugin: 前缀作用于该插件全部副本', (
   }
 })
 
+test('scoped 插件名（@scope/name）的整组更新/卸载可用', () => {
+  const { homes, cleanup } = makeFixture()
+  try {
+    // 造一个 scoped 插件的副本记录 + 真实副本目录（卸载会实际删除它）
+    const copyDir = join(homes.dshHome, 'skills', 'scoped-skill')
+    mkdirSync(copyDir, { recursive: true })
+    writeFileSync(join(copyDir, 'SKILL.md'), '---\nname: scoped-skill\ndescription: test\n---\n')
+    const statePath = join(homes.dshHome, '.skill-manager.json')
+    writeFileSync(statePath, JSON.stringify({
+      version: 1,
+      copies: { 'scoped-skill': { from: '@scope/pkg', fromDir: '', at: '' } },
+    }))
+    // 此前 PLUGIN_RE 用的是技能名正则（不允许 @ 和 /），会报「非法插件名」
+    assert.doesNotThrow(
+      () => uninstallCopy(homes, 'plugin:@scope/pkg'),
+      'scoped 插件名的卸载应通过校验',
+    )
+    const state = JSON.parse(readFileSync(statePath, 'utf8'))
+    assert.equal(Object.keys(state.copies).length, 0)
+  } finally {
+    cleanup()
+  }
+})
+
 test('卸载单个副本会清记录；原生用户技能拒绝卸载', () => {
   const { homes, cleanup } = makeFixture()
   try {
