@@ -1,0 +1,9 @@
+# dsh-skill-manager — one row, resolved by package name.
+#
+# 同 rea-kit 的做法：不写任何机器路径，loader 从安装它的 profile 解析包名。
+# 扫描目标（DSH_HOME / profile 名）由插件在运行时从环境变量推导
+# （DSH_HOME ?? ~/.dsh），无需在本文件出现绝对路径。
+
+- insert:
+    - id: skill-manager
+      name: 'dsh-skill-manager'
