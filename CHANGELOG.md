@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.1.4 — 2026-12-05
+
+**修 client 启动即崩的根因：Cordis 作用域代理不允许读取未 inject 的属性。**
+
+### 现象
+
+宿主日志（`web boot: warning: 1 entry did not activate`）：
+
+```
+Error: cannot get property "slots" without inject
+    at new apply (dsh-app://app/plugins/??dsh-skill-manager/client.js...
+```
+
+GUI 左侧栏一切正常，就是没有「技能管理」—— client bundle 被宿主加载了，
+但 `apply()` 第一行就抛错，整个入口没激活。
+
+### 根因
+
+Cordis 的 `ctx` 是一个 Proxy：**没有声明 `inject` 的属性直接读会抛错**。
+上一版为了「兜底」在 `apply()` 开头写了 `const topSlots = ctx.slots` ——
+`slots` 不在声明里，直接读 → 抛错 → `apply` 失败 → 入口消失。
+（离线测试用的是普通对象 mock，读任意属性都返回 undefined，所以没暴露；
+真实宿主的 Proxy 行为只有真机日志能体现。）
+
+### 修复
+
+删掉顶层 `ctx.slots` 访问。所有服务一律经 `ctx.inject([...])` 的注入作用域拿：
+
+- `registerPanelEntry`：`inject(['slots'])`，作用域里取 `slots`
+- `registerSidebarTab`：`inject(['sidebarRightTabs'])`，作用域里取 `sidebarRightTabs`
+  和 `slots`（宿主作用域带着常见服务，dsh-context 在同款作用域里直接读 `e.slots`
+  即证）；作用域里真没有 `slots` 时跳过 tab 正文——主入口（左侧 + main 面板）不受影响
+
+### 测试加强
+
+`test/client.test.mjs` 的 ctx 改成 **Proxy 模拟真实 Cordis**：未 inject 的属性访问
+一律抛 `cannot get property X without inject`。这样「偷偷读 ctx 属性」的回归会在
+离线测试直接红。另断言 `main.key === panellist.id`、tab 类型 + 2 slot、iframe 渲染、
+4 条异常路径安全退出。**8/8 全绿**。
+
 ## 0.1.3 — 2026-12-05
 
 **修两个「界面看不到 / 加载不出来」的真 bug。**

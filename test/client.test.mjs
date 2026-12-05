@@ -64,20 +64,37 @@ function makeScope() {
   return { slots, sidebarRightTabs }
 }
 
-const ctx = {
-  inject(deps, cb) {
-    const scope = makeScope()
-    // 真实 Cordis 的作用域带着全部已注册服务，mock 也照此：总是交出 slots，
-    // 只有被请求的那个服务额外保证存在。
-    const out = { slots: scope.slots }
-    if (deps.includes('slots')) out.slots = scope.slots
-    if (deps.includes('sidebarRightTabs')) out.sidebarRightTabs = scope.sidebarRightTabs
-    cb(out)
-  },
-  logger: { info() {}, warn() {} },
+/**
+ * 造一个模拟真实 Cordis 的 ctx：
+ *   · ctx 是代理 —— 未 inject 的属性直接访问抛 "cannot get property X without inject"
+ *   · ctx.inject([deps], cb)：cb 收到只含被请求服务的作用域对象
+ */
+function makeCtx() {
+  const scope = makeScope()
+  const ctx = new Proxy(
+    {
+      inject(deps, cb) {
+        // 真实宿主：注入作用域带着已注册的常见服务（dsh-context 在
+        // sidebarRightTabs 作用域里直接读 e.slots，就是这个证据）。
+        const out = { slots: scope.slots }
+        if (deps.includes('slots')) out.slots = scope.slots
+        if (deps.includes('sidebarRightTabs')) out.sidebarRightTabs = scope.sidebarRightTabs
+        cb(out)
+      },
+      logger: { info() {}, warn() {} },
+    },
+    {
+      get(target, key) {
+        if (key in target) return target[key]
+        // 与真实 Cordis 一致的硬错误：未 inject 的属性不能读
+        throw new Error(`cannot get property "${String(key)}" without inject`)
+      },
+    },
+  )
+  return ctx
 }
 
-captured.exports.apply(ctx)
+captured.exports.apply(makeCtx())
 
 console.log('\n=== 注册结果 ===')
 console.log('main keys:', JSON.stringify(registered.main.map((r) => r.spec.key)))
