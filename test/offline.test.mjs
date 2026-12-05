@@ -128,9 +128,18 @@ test('classify：装成独立副本后插件技能判为启用，且不再单列
     assert.equal(copy.status, 'enabled', '副本 = 启用中')
     assert.equal(copy.copyOf, 'bundled-pkg', '副本要标出来源插件')
     assert.ok(copy.actions.some((a) => a.action === 'disable'), '副本可禁用')
-    assert.ok(copy.actions.some((a) => a.action === 'resync'), '副本可同步插件最新版')
+    assert.equal(copy.upToDate, true, '刚装的副本应标记为已最新')
+    assert.ok(!copy.actions.some((a) => a.action === 'resync'), '已是最新时不应显示同步按钮')
     // 去重：同名 bundle 条目不再单列（只有副本那一行）
     assert.equal(merged.skills.filter((s) => s.name === 'bundle-skill').length, 1, '同名只能有一行')
+
+    // 插件原件变化后，指纹不匹配 → 同步按钮回来
+    const originalSkill = join(homes.profileDir, 'node_modules', 'bundled-pkg', 'skills', 'bundle-skill')
+    writeFileSync(join(originalSkill, 'NEW.txt'), 'plugin updated\n')
+    const changed = classify(scanDisk(homes), [])
+    const stale = changed.skills.find((s) => s.name === 'bundle-skill')
+    assert.equal(stale.upToDate, false, '原件变化后应判定为过期')
+    assert.ok(stale.actions.some((a) => a.action === 'resync'), '过期时同步按钮应回来')
   } finally {
     cleanup()
   }
