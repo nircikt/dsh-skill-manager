@@ -1,0 +1,15 @@
+fix: judge enabled/disabled by disk location, not by skills.list()
+
+list({}) without a scope reads the global layer alone (per SkillViewOptions),
+so user skills from the filesystem provider never appear: it returned only
+office x4 + rea x4 + one diagnostic skill while 6 user skills were missing.
+Using that as the "not enabled" oracle marked working skills as disabled and
+offered a Disable button on them - which read as "clicking does nothing".
+
+Status now follows where the skill lives on disk (user dir / declared bundle
+= enabled; skills-disabled = disabled; quarantine = quarantined; bundle
+undeclared or cordis-disabled = disabled), and the action buttons follow the
+status. list() is downgraded to an optional inHostCatalog hint. Buttons are
+mutually exclusive per state, disabled during the request, and failures now
+surface the real reason. Offline run against the real DSH_HOME: 11 enabled,
+2 quarantined, 0 disabled with correct buttons; 9/9 tests green.

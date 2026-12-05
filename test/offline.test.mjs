@@ -77,13 +77,37 @@ test('classify 标注状态与可用动作', () => {
   const { homes, cleanup } = makeFixture()
   try {
     const disk = scanDisk(homes)
-    const merged = classify(disk, [{ name: 'demo-skill', invocation: { modelInvocable: true, userInvocable: true } }])
-    const active = merged.skills.find((s) => s.name === 'demo-skill')
-    assert.equal(active.status, 'active')
-    const inactive = merged.skills.find((s) => s.name === 'bundle-skill')
-    assert.equal(inactive.status, 'inactive')
-    assert.ok(inactive.actions.some((a) => a.action === 'disable-bundle'))
-    assert.ok(active.actions.some((a) => a.action === 'disable'))
+    // 注意：list() 只读 global layer，用户技能不在其中 —— 这里故意只给 bundle 技能，
+    // 验证用户技能依然判成 enabled（按磁盘位置而非清单）。
+    const merged = classify(disk, [
+      { name: 'bundle-skill', invocation: { modelInvocable: true, userInvocable: true } },
+    ])
+    const userSkill = merged.skills.find((s) => s.name === 'demo-skill')
+    assert.equal(userSkill.status, 'enabled', '用户技能按磁盘位置判为启用中')
+    assert.equal(userSkill.inHostCatalog, false, '不在 global layer 清单里属正常')
+    assert.ok(userSkill.actions.some((a) => a.action === 'disable'), '启用中的用户技能应给「禁用」')
+
+    const bundled = merged.skills.find((s) => s.name === 'bundle-skill')
+    assert.equal(bundled.status, 'enabled', '已声明且未禁用的插件技能 = 启用中')
+    assert.equal(bundled.inHostCatalog, true)
+    assert.ok(bundled.actions.some((a) => a.action === 'disable-bundle'))
+  } finally {
+    cleanup()
+  }
+})
+
+test('classify：bundle 未声明时判为禁用，并给「启用整个」', () => {
+  const { homes, cleanup } = makeFixture()
+  try {
+    const profileDir = homes.profileDir
+    writeFileSync(
+      join(profileDir, 'package.json'),
+      JSON.stringify({ name: 'p', dependencies: {}, dsh: { profile: { bundles: [] } } }),
+    )
+    const merged = classify(scanDisk(homes), [])
+    const bundled = merged.skills.find((s) => s.name === 'bundle-skill')
+    assert.equal(bundled.status, 'disabled')
+    assert.ok(bundled.actions.some((a) => a.action === 'enable-bundle'), '未声明应给「启用整个」')
   } finally {
     cleanup()
   }
