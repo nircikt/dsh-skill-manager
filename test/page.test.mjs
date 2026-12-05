@@ -1,0 +1,66 @@
+/**
+ * 页面正文的静态校验：不发网络、不起服务。
+ *
+ * 重点防一类真实事故（v0.1.7 踩过）：page.mjs 的 PAGE 是模板字符串，
+ * 内联 JS 里写单个 `\n` 会被模板字符串吃成真实换行，生成跨行字符串字面量，
+ * 浏览器直接抛 `SyntaxError: Invalid or unexpected token` + `load is not defined`，
+ * 页面永远停在「加载中」。这里用 node 的 vm 真正编译那段脚本来拦。
+ */
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+
+import { PAGE_HTML } from '../lib/page.mjs'
+
+/** 抽出页面里的 <script> 正文。 */
+function scriptOf(html) {
+  const open = html.indexOf('<script>')
+  const close = html.indexOf('</script>')
+  assert.ok(open >= 0 && close > open, '页面必须含一段 <script>')
+  return html.slice(open + '<script>'.length, close)
+}
+
+test('页面内联 JS 能通过语法编译（防模板字符串吃掉 \\n）', () => {
+  const js = scriptOf(PAGE_HTML)
+  // 只编译不执行：能编译就说明没有跨行字符串 / 非法 token 之类的问题。
+  assert.doesNotThrow(() => new vm.Script(js, { filename: 'page-inline.js' }))
+})
+
+test('页面 JS 不使用原生对话框（sandboxed iframe 下会被静默拦截）', () => {
+  const js = scriptOf(PAGE_HTML)
+  const code = js
+    .split('\n')
+    .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+    .join('\n')
+  const native = [...code.matchAll(/(?<![.\w])(confirm|alert|prompt)\s*\(/g)].map((m) => m[1])
+  assert.deepEqual(native, [], '不得调用 window.confirm/alert/prompt')
+  assert.ok(code.includes('await askConfirm('), '确认走自绘对话框')
+})
+
+test('页面包含自绘确认框的三个必要节点', () => {
+  for (const id of ['mask', 'dlgOk', 'dlgCancel']) {
+    assert.ok(PAGE_HTML.includes(`id="${id}"`), `缺 #${id}`)
+  }
+  assert.ok(PAGE_HTML.includes('function askConfirm'), '缺 askConfirm 定义')
+})
+
+test('API 走绝对前缀（页面路径无尾斜杠，相对路径会落到根上）', () => {
+  assert.ok(
+    PAGE_HTML.includes("API_BASE = '/dsh-skill-manager/api'"),
+    'API_BASE 必须是绝对路径 /dsh-skill-manager/api',
+  )
+  const js = scriptOf(PAGE_HTML)
+  assert.ok(!/fetch\(\s*['"]api\//.test(js), '不得出现相对路径 fetch("api/...")')
+})
+
+test('状态徽章与按钮文案覆盖三态', () => {
+  for (const key of ['enabled', 'disabled', 'quarantined']) {
+    assert.ok(PAGE_HTML.includes(`${key}:`), `STATUS 缺 ${key}`)
+  }
+  assert.ok(PAGE_HTML.includes('restart-tag'), '插件级操作需带「需重启」标签')
+  assert.ok(PAGE_HTML.includes('即时生效'), '页面需说明即时生效口径')
+})
+
+test('页面转义函数覆盖关键字符', () => {
+  assert.ok(PAGE_HTML.includes('&amp;') && PAGE_HTML.includes('&lt;') && PAGE_HTML.includes('&gt;'))
+})

@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.1.8 — 2026-12-05
+
+**修「技能加载不出来」：页面内联 JS 有语法错误，整段脚本没执行。**
+
+### 现象
+
+宿主日志（renderer 控制台）：
+
+```
+Uncaught SyntaxError: Invalid or unexpected token
+Uncaught ReferenceError: load is not defined
+```
+
+页面永远停在「加载中…」，表格里什么都没有。
+
+### 根因（两层，都是模板字符串的坑）
+
+`lib/page.mjs` 的 `PAGE` 是一段**反引号模板字符串**，里面嵌着页面的内联 JS。
+
+1. **单个 `\n` 被模板字符串吃掉**：0.1.7 改成自绘确认框时写了
+   `'确定要…吗？\n\n' + effect` —— 这里的 `\n` 在模板字符串里被解析成**真实换行**，
+   生成的页面 JS 就变成跨行字符串字面量 → `SyntaxError: Invalid or unexpected token`
+   → 整段 script 不执行 → `load` 未定义 → 卡在「加载中」。
+   （此前几版用的是 `\\n`，改新版时手滑写成了单反斜杠。）
+2. **注释里的反引号提前终止模板字符串**：修第 1 条时我加了段注释，里面写了
+   反引号包裹的 `load is not defined`，反引号直接结束 `PAGE` 模板字符串，
+   变成 `page.mjs` 自身的语法错误（`node --check` 立刻报 `Unexpected identifier 'load'`）。
+
+### 修复
+
+- 输出用双反斜杠（页面 JS 里才是 `\n`），并把原因写进注释防手滑；
+- 注释里不再出现反引号。
+
+### 补的防线（这次事故的正面价值）
+
+新增 `test/page.test.mjs`（6 例），用 `node:vm` **真正编译**页面里那段内联 JS：
+
+- 内联 JS 必须能通过语法编译 —— 这类「模板字符串吃掉转义符」的错以后会在离线测试直接红；
+- 页面不得调用 `confirm/alert/prompt`（sandboxed iframe 会静默拦截）；
+- 自绘对话框三个必要节点齐备；
+- API 必须是绝对前缀（防相对路径落到根上）；
+- 三态徽章、「需重启」标签、即时生效说明存在；
+- 转义函数覆盖关键字符。
+
+测试总数 9 → **15**，全绿；宿主验收 10/10 PASS。
+
 ## 0.1.7 — 2026-12-05
 
 **修「点了没反应」的真凶：`confirm()` 在 sandboxed iframe 里被静默拦截。**

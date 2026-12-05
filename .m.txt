@@ -1,0 +1,13 @@
+fix: page inline JS had a syntax error (template string ate the escapes)
+
+Host renderer log showed "Uncaught SyntaxError: Invalid or unexpected token"
+then "Uncaught ReferenceError: load is not defined", so the panel sat on
+"loading" forever. PAGE is a backtick template string wrapping the page's
+inline JS: a single \n written in 0.1.7 became a real newline, producing a
+multi-line string literal and killing the whole script. A second self-inflicted
+break followed when my explanatory comment used backticks and terminated the
+template string early (node --check caught it immediately).
+
+Output now uses \\n, the comment avoids backticks, and a new test/page.test.mjs
+compiles the extracted inline JS with node:vm so this class of error fails
+offline instead of in the browser. 15/15 tests, 10/10 host verification.
