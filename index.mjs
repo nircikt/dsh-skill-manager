@@ -20,6 +20,7 @@ import {
   disableUserSkill,
   enableUserSkill,
   installBundleSkill,
+  materializeSkill,
   resyncBundleSkill,
   restoreQuarantined,
   uninstallCopy,
@@ -124,6 +125,12 @@ async function runAction(payload, env, profileFallback) {
     case 'restore': {
       if (!skill) throw new Error(`磁盘上找不到技能：${name}`)
       return restoreQuarantined(homes, skill)
+    }
+    case 'materialize': {
+      // magpie 联动 junction → 真实目录副本（脱离 magpie 管理）
+      if (!skill) throw new Error(`磁盘上找不到技能：${name}`)
+      if (!skill.magpieLink) throw new Error(`「${name}」不是 magpie junction 技能，无需落成实体副本`)
+      return materializeSkill(homes, skill)
     }
     default:
       throw new Error(`未知动作：${action}`)

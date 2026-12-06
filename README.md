@@ -15,6 +15,26 @@ frontmatter 格式等机制**静默**决定。本插件把两边拼起来：
 - **状态判定按磁盘生效位置**（不是宿主清单——那份清单只覆盖 global layer，见下方「为什么」）
 - **每个技能独立开关**：启用 / 禁用 / 恢复 / 同步插件最新版
 
+## magpie 联动 junction（v0.6.2）
+
+magpie 的 MCP 技能导入会在 `DSH_HOME\skills\` 下建 junction，指向
+`...\magpie\skill-router\<hash>[-slash]\<name>`。这类技能是**启用中**的
+（宿主直接读 junction），面板会标来源「magpie 联动（junction）」并在说明列展示真实目标。
+每个 magpie junction 带一个「落成实体副本」动作：
+
+| 动作 | 实现 | 生效 |
+|---|---|---|
+| **落成实体副本** | 删 junction → `cpSync` 复制目标成真实目录 → 记入 `.skill-manager.json` | 即时；之后 magpie 重导/更新都不再影响这份技能 |
+| **禁用** | 把 junction 本身挪进 `skills-disabled`（不动 magpie 源） | 即时 |
+
+安全边界：`lstat` 必须是链接、realpath 必须落在 magpie skill-router 下才动手；
+复制失败自动重建 junction 回滚。**死链接**（magpie 重导后 hash 目录变了）会单独告警，
+需重新在 magpie 导入或删掉链接。
+
+> 历史坑：旧版本扫描器只认 `entry.isDirectory()`，Windows junction 的 dirent 是
+> `isDirectory=false + isSymbolicLink=true`，13 个技能被整批跳过、面板误报「未启用」。
+> 0.6.2 起同时收 `isSymbolicLink()` 条目。
+
 ## 架构：技能与插件解绑（v0.3）
 
 宿主只从 `DSH_HOME\skills\` 读取技能。插件自带的技能**不是靠插件启停控制的**，

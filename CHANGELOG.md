@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.6.2 — 2026-12-06
+
+**识别 magpie MCP 技能导入建的 junction，不再把它们误判成「未启用」。**
+
+### 现象（2026-12-06 实测定案）
+
+在 magpie 上导入技能后，dsh 技能管理面板突然把 rea×4 / modlens /
+install-dsh-image-gen 等 6 个技能全标成「已禁用 / 未启用」。
+
+### 真身
+
+magpie 的技能导入在 `DSH_HOME\skills\` 下把 13 个技能换成 **junction**，
+指向 `...\magpie\skill-router\<hash>[-slash]\<name>`（真实路径常落在别的盘，
+实测 `D:\...\0\01-magpie\skill-router\...`）。
+
+Windows 上 junction 的 `Dirent` 是 `isDirectory=false` + `isSymbolicLink=true`。
+`lib/scan.mjs` 的 `scanRootSkillsDir()` 只认 `entry.isDirectory()`，于是 13 个
+junction 全部被跳过 —— 磁盘全集里没它们，classify 自然判成未启用。
+Node 实测（v24.21.0）：
+
+```
+link-skill isDirectory=false isSymbolicLink=true lstat.isSymbolicLink=true readlink=... real=...
+```
+
+**技能本体一直没坏，是扫描器看不见链接形态。**
+
+### 修复
+
+- `scanRootSkillsDir()` 同时收 `isSymbolicLink()` 条目；`readLinkInfo()` 用
+  `lstat/readlink/realpath` 记录链接信息与真实目标。
+- `isMagpieRouterPath()` 判据：realpath 小写后同时含 `magpie` 与 `skill-router`
+  —— magpie 配置根在机器间会漂（`~\.config\magpie` / `D:\0\01-magpie` 都认）。
+- `classify()` 新分支：magpie junction = **enabled**，reason 说明是联动链接，
+  并给出「落成实体副本」动作（死链接单独告警）。
+- `materializeSkill()`（actions.mjs）：`lstat` 必须是链接 + realpath 必须落在
+  magpie skill-router 下才动手；`rmdirSync` 只删 junction 不碰目标；
+  `cpSync` 复制成实体副本；任一步失败自动 `symlinkSync(..., 'junction')`
+  回滚，技能不丢。来源记进 `.skill-manager.json`（`from: magpie skill-router`）。
+- 面板说明列展示 `junction → <真实目标>` 或死链接告警；确认框补 materialize 文案。
+
+### 实测数据
+
+修复前：`{"enabled":1,"disabled":6,"diskSkills":7,...}`
+修复后（junction 识别 + 落成实体副本）：`{"enabled":14,"disabled":0,"diskSkills":14,...}`
+
+测试 27 → 31 例全绿（新增 4 例 junction 专项：识别 / realpath / 分类 /
+落成+回滚保护）：
+
+```
+node --test test/offline.test.mjs test/client.test.mjs test/page.test.mjs test/junction.test.mjs
+ℹ tests 31   ℹ pass 31   ℹ fail 0
+```
+
 ## 0.6.1 — 2026-12-05
 
 **插件分组行内每个技能补上自己的「禁用 / 卸载」。**
